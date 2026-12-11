@@ -44,9 +44,9 @@ def ask():
 
     # Fast cloud inference using Llama 3.3 70B on Groq's free tier
     chat_completion = client.chat.completions.create(
-        messages=conversation_history,
-        model="llama-3.3-70b-versatile",
-    )
+    messages=conversation_history,
+    model="openai/gpt-oss-120b",
+)
     ai_reply = chat_completion.choices[0].message.content
     conversation_history.append({"role": "assistant", "content": ai_reply})
 
