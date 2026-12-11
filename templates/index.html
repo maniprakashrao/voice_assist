@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. // Tactical Voice Interface</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Share+Tech+Mono&display=swap');
+
+    :root {
+      --cyan: #00f0ff;
+      --cyan-dim: rgba(0, 240, 255, 0.25);
+      --cyan-glow: rgba(0, 240, 255, 0.6);
+      --amber: #ffaa00;
+      --bg-dark: #030b12;
+      --panel-bg: rgba(6, 22, 34, 0.72);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-dark);
+      background-image: 
+        radial-gradient(circle at 50% 50%, rgba(0, 120, 160, 0.18) 0%, transparent 70%),
+        linear-gradient(rgba(0, 240, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+      color: var(--cyan);
+      font-family: 'Share Tech Mono', monospace;
+      height: 100vh;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 290px 1fr 340px;
+      padding: 24px;
+      gap: 20px;
+    }
+
+    /* HUD Panels - Locked Height for Proper Scrolling */
+    .hud-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--cyan-dim);
+      box-shadow: inset 0 0 20px rgba(0, 240, 255, 0.08);
+      padding: 18px;
+      height: calc(100vh - 48px);
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      clip-path: polygon(0 14px, 14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+    }
+
+    .panel-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.75rem;
+      letter-spacing: 2px;
+      color: rgba(0, 240, 255, 0.75);
+      border-bottom: 1px solid var(--cyan-dim);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+
+    .metric-block { margin-bottom: 16px; }
+    .metric-label { font-size: 0.75rem; opacity: 0.7; }
+    .metric-value { font-family: 'Orbitron', sans-serif; font-size: 1.05rem; font-weight: 600; text-shadow: 0 0 8px var(--cyan-glow); }
+
+    /* Center Core */
+    .center-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      height: calc(100vh - 48px);
+    }
+
+    canvas#jarvisCanvas {
+      width: 440px;
+      height: 440px;
+      cursor: pointer;
+    }
+
+    .status-bar {
+      margin-top: 16px;
+      text-align: center;
+    }
+
+    .status-text {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.1rem;
+      letter-spacing: 3px;
+      text-shadow: 0 0 12px var(--cyan);
+    }
+
+    .control-btn {
+      margin-top: 14px;
+      background: rgba(0, 240, 255, 0.1);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      padding: 10px 26px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+    }
+
+    .control-btn:hover {
+      background: var(--cyan);
+      color: #02080d;
+      box-shadow: 0 0 24px var(--cyan);
+    }
+
+    /* Scrollable Transcript Feed */
+    .transcript-feed {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      padding-right: 8px;
+      scroll-behavior: smooth;
+    }
+
+    /* Custom Futuristic Scrollbar */
+    .transcript-feed::-webkit-scrollbar {
+      width: 5px;
+    }
+    .transcript-feed::-webkit-scrollbar-track {
+      background: rgba(0, 240, 255, 0.05);
+      border-radius: 3px;
+    }
+    .transcript-feed::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.45);
+      border-radius: 3px;
+    }
+    .transcript-feed::-webkit-scrollbar-thumb:hover {
+      background: var(--cyan);
+    }
+
+    .msg-user {
+      color: #8be9fd;
+      border-left: 2px solid #8be9fd;
+      padding: 6px 10px;
+      background: rgba(139, 233, 253, 0.05);
+    }
+
+    .msg-ai {
+      color: #ffffff;
+      border-left: 2px solid var(--cyan);
+      padding: 6px 10px;
+      background: rgba(0, 240, 255, 0.06);
+      text-shadow: 0 0 6px rgba(0, 240, 255, 0.35);
+    }
+
+    /* Highlighted Live Transcription Bubble */
+    .msg-live {
+      color: var(--amber);
+      border-left: 3px solid var(--amber);
+      background: rgba(255, 170, 0, 0.1);
+      padding: 8px 10px;
+      box-shadow: 0 0 12px rgba(255, 170, 0, 0.15);
+      animation: pulseLive 1.4s infinite alternate;
+    }
+
+    @keyframes pulseLive {
+      from { border-left-color: rgba(255, 170, 0, 0.5); }
+      to { border-left-color: rgba(255, 170, 0, 1); }
+    }
+
+    .msg-tag {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 1px;
+      opacity: 0.75;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    @media (max-width: 1000px) {
+      body { grid-template-columns: 1fr; overflow-y: auto; height: auto; }
+      .hud-panel { height: 420px; }
+      .center-stage { height: auto; padding: 20px 0; }
+      canvas#jarvisCanvas { width: 320px; height: 320px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Left Telemetry Panel -->
+  <div class="hud-panel">
+    <div>
+      <div class="panel-title">SYSTEM TELEMETRY</div>
+      <div class="metric-block">
+        <div class="metric-label">CORE ENGINE</div>
+        <div class="metric-value">OLLAMA // LLAMA-3.2</div>
+      </div>
+      <div class="metric-block">
+        <div class="metric-label">SPEECH RECOGNITION</div>
+        <div class="metric-value" id="sttStatus">STANDBY</div>
+      </div>
+      <div class="metric-block">
+        <div class="metric-label">NEURAL SYNTHESIS</div>
+        <div class="metric-value">EN-GB-RYAN // ACTIVE</div>
+      </div>
+      <div class="metric-block">
+        <div class="metric-label">RESPONSE LATENCY</div>
+        <div class="metric-value" id="latencyVal">-- ms</div>
+      </div>
+    </div>
+    <div style="font-size: 0.75rem; opacity: 0.6;">
+      PROTOCOL: MARK VII HUD<br>
+      AUDIO: 48KHZ REALTIME FFT
+    </div>
+  </div>
+
+  <!-- Center Animated Core -->
+  <div class="center-stage">
+    <canvas id="jarvisCanvas" width="520" height="520"></canvas>
+    <div class="status-bar">
+      <div class="status-text" id="mainStatus">SYSTEM IDLE</div>
+      <button class="control-btn" id="activateBtn">INITIALIZE VOICE LINK</button>
+    </div>
+  </div>
+
+  <!-- Right Scrollable Conversation Matrix -->
+  <div class="hud-panel">
+    <div class="panel-title">COMMS TRANSCRIPT // LIVE STREAM</div>
+    <div class="transcript-feed" id="feed">
+      <div class="msg-ai">
+        <span class="msg-tag">J.A.R.V.I.S.</span>
+        All systems nominal. Click Initialize Voice Link or tap the core to speak.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('jarvisCanvas');
+    const ctx = canvas.getContext('2d');
+    const mainStatus = document.getElementById('mainStatus');
+    const sttStatus = document.getElementById('sttStatus');
+    const latencyVal = document.getElementById('latencyVal');
+    const feed = document.getElementById('feed');
+    const activateBtn = document.getElementById('activateBtn');
+
+    let audioCtx, analyser, dataArray;
+    let mode = 'IDLE'; // IDLE, LISTENING, PROCESSING, SPEAKING
+    let angle1 = 0, angle2 = 0, angle3 = 0;
+    let currentAudioPlayer = null;
+    let liveBubble = null;
+
+    // Setup Web Audio API for Mic Visualization
+    async function initMicrophoneVisualizer() {
+      if (audioCtx) return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      source.connect(analyser);
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+    }
+
+    // Speech Recognition Setup with Real-Time Interim Results
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true; // Enables live word-by-word display while speaking
+
+    function scrollToBottom() {
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function updateLiveTranscript(text) {
+      if (!liveBubble) {
+        liveBubble = document.createElement('div');
+        liveBubble.className = 'msg-live';
+        feed.appendChild(liveBubble);
+      }
+      liveBubble.innerHTML = `<span class="msg-tag">LIVE VOICE STREAM // DETECTING...</span>${text || '...'}`;
+      scrollToBottom();
+    }
+
+    function finalizeLiveTranscript(finalText) {
+      if (liveBubble) {
+        liveBubble.remove();
+        liveBubble = null;
+      }
+      if (finalText.trim()) {
+        appendMessage('USER', finalText, 'msg-user');
+      }
+    }
+
+    function appendMessage(sender, text, className) {
+      const div = document.createElement('div');
+      div.className = className;
+      div.innerHTML = `<span class="msg-tag">${sender}</span>${text}`;
+      feed.appendChild(div);
+      scrollToBottom();
+    }
+
+    recognition.onstart = () => {
+      mode = 'LISTENING';
+      mainStatus.textContent = 'LISTENING...';
+      sttStatus.textContent = 'RECEIVING AUDIO';
+      updateLiveTranscript('');
+    };
+
+    recognition.onresult = async (event) => {
+      let interimTranscript = '';
+      let finalTranscript = '';
+
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        } else {
+          interimTranscript += event.results[i][0].transcript;
+        }
+      }
+
+      // Show words live in the scroll pane as you speak
+      if (interimTranscript) {
+        updateLiveTranscript(interimTranscript);
+      }
+
+      // Once you pause and finalize the sentence, lock it in and send to J.A.R.V.I.S.
+      if (finalTranscript) {
+        finalizeLiveTranscript(finalTranscript);
+        await sendToJarvis(finalTranscript);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (liveBubble) {
+        liveBubble.remove();
+        liveBubble = null;
+      }
+      mode = 'IDLE';
+      mainStatus.textContent = 'SIGNAL INTERRUPTED';
+      sttStatus.textContent = event.error.toUpperCase();
+    };
+
+    recognition.onend = () => {
+      if (mode === 'LISTENING') {
+        if (liveBubble) {
+          liveBubble.remove();
+          liveBubble = null;
+        }
+        mode = 'IDLE';
+        mainStatus.textContent = 'SYSTEM IDLE';
+        sttStatus.textContent = 'STANDBY';
+      }
+    };
+
+    async function sendToJarvis(text) {
+      mode = 'PROCESSING';
+      mainStatus.textContent = 'ANALYZING...';
+      sttStatus.textContent = 'LLM COMPUTE';
+      const t0 = performance.now();
+
+      try {
+        const res = await fetch('/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        const t1 = performance.now();
+        latencyVal.textContent = `${Math.round(t1 - t0)} ms`;
+
+        if (data.reply) {
+          appendMessage('J.A.R.V.I.S.', data.reply, 'msg-ai');
+          playJarvisVoice(data.audio);
+        }
+      } catch (err) {
+        mode = 'IDLE';
+        mainStatus.textContent = 'CORE OFFLINE';
+      }
+    }
+
+    function playJarvisVoice(base64Audio) {
+      if (currentAudioPlayer) currentAudioPlayer.pause();
+      mode = 'SPEAKING';
+      mainStatus.textContent = 'J.A.R.V.I.S. SPEAKING';
+      sttStatus.textContent = 'VOICE OUTPUT';
+
+      currentAudioPlayer = new Audio("data:audio/mp3;base64," + base64Audio);
+      currentAudioPlayer.onended = () => {
+        mode = 'IDLE';
+        mainStatus.textContent = 'SYSTEM IDLE';
+        sttStatus.textContent = 'STANDBY';
+        startListening();
+      };
+      currentAudioPlayer.play();
+    }
+
+    async function startListening() {
+      await initMicrophoneVisualizer();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      try {
+        recognition.start();
+      } catch (e) {}
+    }
+
+    activateBtn.addEventListener('click', startListening);
+    canvas.addEventListener('click', startListening);
+
+    // Real-time 60fps J.A.R.V.I.S. Ring & Frequency Visualizer
+    function drawHUD() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      let audioEnergy = 0;
+      if (analyser && (mode === 'LISTENING' || mode === 'SPEAKING')) {
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        audioEnergy = (sum / dataArray.length) / 255;
+      } else if (mode === 'SPEAKING') {
+        audioEnergy = 0.25 + Math.sin(Date.now() * 0.02) * 0.15;
+      }
+
+      const speedMult = mode === 'PROCESSING' ? 4 : (1 + audioEnergy * 3);
+      angle1 += 0.008 * speedMult;
+      angle2 -= 0.012 * speedMult;
+      angle3 += 0.005 * speedMult;
+
+      const pulseRadius = 115 + audioEnergy * 35;
+
+      // Outer Radial Frequency Bars
+      const bars = 64;
+      for (let i = 0; i < bars; i++) {
+        const rad = (i / bars) * Math.PI * 2;
+        const val = dataArray ? (dataArray[i % dataArray.length] / 255) : 0.05;
+        const barHeight = 8 + val * 55;
+        const rStart = 165;
+        const rEnd = rStart + barHeight;
+
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(rad) * rStart, cy + Math.sin(rad) * rStart);
+        ctx.lineTo(cx + Math.cos(rad) * rEnd, cy + Math.sin(rad) * rEnd);
+        ctx.strokeStyle = mode === 'PROCESSING' ? '#ffaa00' : `rgba(0, 240, 255, ${0.35 + val * 0.65})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Rotating Segmented Ring 1
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle1);
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([45, 20, 15, 20]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 145, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Counter-Rotating Tech Ring 2
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle2);
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([80, 30]);
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Glowing Core Reactor
+      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, pulseRadius * 0.85);
+      grad.addColorStop(0, mode === 'PROCESSING' ? 'rgba(255, 170, 0, 0.85)' : 'rgba(0, 240, 255, 0.85)');
+      grad.addColorStop(0.5, 'rgba(0, 180, 220, 0.25)');
+      grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseRadius * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Inner Ring
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 52 + audioEnergy * 15, 0, Math.PI * 2);
+      ctx.stroke();
+
+      requestAnimationFrame(drawHUD);
+    }
+
+    drawHUD();
+  </script>
+</body>
+</html>
